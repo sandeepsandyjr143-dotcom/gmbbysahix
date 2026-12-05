@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
@@ -6,7 +7,7 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 
 export default defineConfig({
   // apps/web components import through its `@/` alias.
-  resolve: { alias: { "@": new URL("./apps/web", import.meta.url).pathname } },
+  resolve: { alias: { "@": fileURLToPath(new URL("./apps/web", import.meta.url)) } },
   test: {
     globalSetup: ["./vitest.global-setup.ts"],
     setupFiles: ["./vitest.setup.ts"],

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -110,7 +111,7 @@ describe("searchPlaces", () => {
 
 describe("source scan", () => {
   it("places files never log or use a session token, and apps/web neither reads the key nor exposes it (the settings screen only names it)", () => {
-    const dir = new URL(".", import.meta.url).pathname;
+    const dir = fileURLToPath(new URL(".", import.meta.url));
     const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
     expect(files).toContain("client.ts");
     expect(files).toContain("review-link-search.ts"); // canary: both were read

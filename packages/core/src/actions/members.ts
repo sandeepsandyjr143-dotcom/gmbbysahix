@@ -1,7 +1,11 @@
-import { and, asc, eq, ne, or, isNull } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import { and, asc, eq, inArray, ne, or, isNull } from "drizzle-orm";
 import { z } from "zod";
 import {
+  accounts,
   apiTokens,
+  membershipRole,
   memberships,
   sessions,
   twoFactors,
@@ -21,7 +25,7 @@ const memberOut = z.object({
   name: z.string(),
   email: z.string(),
   twoFactorEnabled: z.boolean(),
-  role: z.enum(["owner", "admin", "manager", "client_approver", "client_viewer"]),
+  role: z.enum(membershipRole.enumValues),
   workspaceId: z.string().nullable(),
   workspaceName: z.string().nullable(),
   createdAt: z.string(),
@@ -238,5 +242,93 @@ export const membersResetTwoFactor = defineAction({
       after: { userId: t.userId, twoFactorEnabled: false, sessionsEnded: ended.length },
     });
     return { reset: true as const, sessionsEnded: ended.length };
+  },
+});
+
+/** What each caller role may create; mirrors members.remove (owner: anyone; admin: anyone but an owner; manager: client members only). */
+function mayCreate(actorRole: Actor["role"], role: string): boolean {
+  if (actorRole === "owner") return true;
+  if (actorRole === "admin") return role !== "owner";
+  if (actorRole === "manager") return isClientRole(role);
+  return false;
+}
+
+/** 18 random bytes as base64url: 24 characters, inside Better-Auth's 8..128 range. Shown once; only its hash is stored. */
+const temporaryPassword = () => randomBytes(18).toString("base64url");
+
+export const membersCreate = defineAction({
+  name: "members.create",
+  description:
+    "Add a team member (community edition: there are no email invitations). Creates the person's account with a one-time temporary password, returned ONCE in this result and stored only as a hash, and their membership. role: owner, admin, manager or editor (organization-wide, every client) or client_approver / client_viewer (only the clients in workspaceIds, at least one). An owner can add anyone; an admin anyone but an owner; a manager only client members. CONFLICT when the email already has an account. The person must set up two-factor authentication at first sign-in and should change the password on their Account page. Not available to API tokens.",
+  input: z.object({
+    email: z.email().max(320),
+    name: z.string().trim().min(1).max(200),
+    role: z.enum(membershipRole.enumValues),
+    workspaceIds: z.array(z.uuid()).max(500).optional(),
+  }),
+  output: z.object({
+    userId: z.string(),
+    email: z.string(),
+    role: z.enum(membershipRole.enumValues),
+    membershipIds: z.array(z.string()),
+    temporaryPassword: z.string(),
+  }),
+  permission: "member:invite",
+  kind: "write",
+  approval: "own_flow",
+  async preview({ actor }, input) {
+    if (actor.actorType === "api_token") throw new AccessError("FORBIDDEN", "API tokens cannot add team members");
+    return { summary: `Add ${input.email.toLowerCase()} as ${input.role}.` };
+  },
+  async handler({ tx, actor, audit }, input) {
+    if (actor.actorType === "api_token") throw new AccessError("FORBIDDEN", "API tokens cannot add team members");
+    if (!mayCreate(actor.role, input.role)) {
+      throw new AccessError("FORBIDDEN", `Role ${actor.role} cannot add a ${input.role}`);
+    }
+    const client = isClientRole(input.role);
+    const wsIds = [...new Set(input.workspaceIds ?? [])];
+    if (client && wsIds.length === 0) {
+      throw new CoreError("INVALID_INPUT", "A client role needs at least one client (workspaceIds)");
+    }
+    if (!client && wsIds.length > 0) {
+      throw new CoreError("INVALID_INPUT", `${input.role} is organization-wide; leave workspaceIds empty`);
+    }
+    if (client) {
+      // Only this organization's clients, and only ones the caller can see.
+      const found = await tx
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(and(eq(workspaces.orgId, actor.orgId), inArray(workspaces.id, wsIds)));
+      const visible = found.filter((w) => actor.workspaceIds === "all" || actor.workspaceIds.includes(w.id));
+      if (visible.length !== wsIds.length) throw new AccessError("NOT_FOUND", "Client not found");
+    }
+    const email = input.email.trim().toLowerCase();
+    const [existing] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+    // Never attach or re-password an existing account from here: that would hand its sign-in to the caller.
+    if (existing) throw new CoreError("CONFLICT", "That email already has an OpenGMB account");
+
+    const password = temporaryPassword();
+    const userId = randomBytes(16).toString("hex");
+    await tx.insert(users).values({ id: userId, name: input.name, email, emailVerified: true });
+    await tx.insert(accounts).values({
+      id: randomBytes(16).toString("hex"),
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password: await hashPassword(password),
+    });
+    const rows = await tx
+      .insert(memberships)
+      .values(
+        client
+          ? wsIds.map((workspaceId) => ({ orgId: actor.orgId, userId, workspaceId, role: input.role }))
+          : [{ orgId: actor.orgId, userId, workspaceId: null, role: input.role }],
+      )
+      .returning();
+    for (const m of rows) {
+      // The password (and its hash) never goes into the audit log.
+      await audit({ action: "membership.create", entityType: "membership", entityId: m.id, before: null, after: { ...m, email } });
+    }
+    return { userId, email, role: input.role, membershipIds: rows.map((r) => r.id), temporaryPassword: password };
   },
 });

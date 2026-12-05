@@ -109,6 +109,8 @@ export * from "./posts/language";
 export * from "./posts/context";
 export * from "./posts/edit";
 export * from "./posts/jobs";
+export * from "./content-plans/run";
+export * from "./content-plans/schedule";
 export * from "./posts/publish";
 export * from "./posts/recurrence";
 export * from "./posts/state";

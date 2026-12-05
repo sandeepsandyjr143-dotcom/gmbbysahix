@@ -45,6 +45,8 @@ const es: Messages = {
       "open alerts": "alertas abiertas",
     },
     items: {
+      "Content plan": "Plan de contenido",
+      Services: "Servicios",
       "Needs attention": "Requiere atención",
       Approvals: "Aprobaciones",
       Reviews: "Reseñas",

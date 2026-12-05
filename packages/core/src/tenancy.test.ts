@@ -60,6 +60,18 @@ function code(fn: () => unknown): string | undefined {
 describe("role x permission matrix", () => {
   // Independent literal copy of the expected matrix, so editing ROLE_PERMISSIONS alone fails here.
   const expected: Record<Role, Permission[]> = {
+    editor: [
+      "workspace:read",
+      "location:read",
+      "api_token:manage_own",
+      "google:read",
+      "notification:own",
+      "review:read",
+      "review:draft",
+      "geogrid:read",
+      "report:read",
+      "profile:edit",
+    ],
     owner: [
       "workspace:read",
       "workspace:create",
@@ -168,7 +180,7 @@ describe("role x permission matrix", () => {
   });
 
   it("covers every role and permission (denominator)", () => {
-    expect(cases.length).toBe(5 * 29);
+    expect(cases.length).toBe(6 * 29);
     expect(Object.keys(ROLE_PERMISSIONS).sort()).toEqual(Object.keys(expected).sort());
     console.log(`permission matrix: ${cases.length} role x permission cases`);
   });

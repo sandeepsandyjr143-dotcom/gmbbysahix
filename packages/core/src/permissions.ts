@@ -116,6 +116,22 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "profile:edit",
     "member:invite",
   ],
+  /**
+   * Agency editor (org-wide, every client): writes and submits content for approval. No review:approve and no
+   * review:publish, so a second person always approves; no member, Google connection or org settings management.
+   */
+  editor: [
+    "workspace:read",
+    "location:read",
+    "api_token:manage_own",
+    "google:read",
+    "notification:own",
+    "review:read",
+    "review:draft",
+    "geogrid:read",
+    "report:read",
+    "profile:edit",
+  ],
   client_approver: [
     "workspace:read",
     "location:read",

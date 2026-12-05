@@ -39,6 +39,8 @@ const FIELD_SAMPLES: Record<string, unknown> = {
   query: "dentist",
   login: "someone@example.test",
   password: "not-a-real-password",
+  publishTime: "10:00",
+  timeZone: "Asia/Kolkata",
 };
 
 function sample(s: z.ZodType, field: string): unknown {

@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
 import { runMigrations } from "./migrate";
 
-const envFile = new URL("../../../.env", import.meta.url).pathname;
+const envFile = fileURLToPath(new URL("../../../.env", import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const url = process.argv[2] ?? process.env.DATABASE_URL;

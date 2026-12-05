@@ -25,6 +25,7 @@ import { geogridHref } from "../../lib/rank-tracking";
 import { reviewHref } from "../../lib/search-targets";
 import { AllClear, ConnectGoogle, GoogleAccessLostNote, HomeSkeleton, LocationNotFoundNote, NewAccount, NoLocations, QueueError, RelinkNotes, WaitingToPublish } from "../../components/home/states";
 import { PageHeader, secondaryButtonClass } from "../../components/ui";
+import { ClientsOverview } from "../../components/home/clients-overview";
 import { attention_counts, attention_queue, googleConnections_list, onboarding_get } from "../_generated/actions";
 
 const QUEUE_LIMIT = 50;
@@ -146,6 +147,7 @@ async function HomeBody({ scope, type, role }: { scope: Scope; type: TypeFilter;
       {notFound.length > 0 ? <LocationNotFoundNote name={notFound[0]!.name} more={notFound.length - 1} /> : null}
       <RelinkNotes relink={q.relink} />
       <WaitingToPublish n={q.counts.waitingToPublish} writesOff={writesOff} />
+      {mode === "agency" && !wsId ? <ClientsOverview day={(iso) => tf.dateTime(iso)} /> : null}
       {q.counts.total === 0 && mode === "agency" ? (
         <AllClear active={scope.activeLocations} synced={synced} />
       ) : mode === "agency" ? (

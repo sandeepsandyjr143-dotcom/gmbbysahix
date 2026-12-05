@@ -15,3 +15,6 @@ apps/web/playwright-report/
 .claude/worktrees/
 apps/web/scripts/scale/.state/
 apps/web/e2e-community/.state/
+.postgres/
+.postgres/
+.postgres/

@@ -4,13 +4,15 @@ import { commandNavFor, isActive, isNavItemActive, navFor } from "./nav";
 const hrefs = (groups: ReturnType<typeof navFor>) => groups.flatMap((g) => g.items.map((i) => i.href));
 
 describe("navFor", () => {
-  it("shows every item to a role with every permission (denominator 11)", () => {
+  it("shows every item to a role with every permission (denominator 13)", () => {
     expect(hrefs(navFor(() => true))).toEqual([
       "/",
       "/approvals",
       "/reviews",
       "/posts",
+      "/content-plan",
       "/locations",
+      "/services",
       "/performance",
       "/geogrid",
       "/reports",

@@ -101,6 +101,9 @@ import {
   reportStartupConfig,
   startIntegrations,
   sweepDuePosts,
+  sweepContentPlans,
+  CONTENT_PLAN_SWEEP_QUEUE,
+  CONTENT_PLAN_SWEEP_CRON,
   type CustomerMediaScanJob,
   type LocationOpJob,
   type PostDeleteJob,
@@ -367,6 +370,13 @@ await boss.schedule(POST_SWEEP_QUEUE, POST_SWEEP_CRON, {}, { tz: "UTC" });
 await boss.work(POST_SWEEP_QUEUE, async () => {
   const r = await sweepDuePosts(db);
   if (r.claimed > 0) console.log(`[worker] ${POST_SWEEP_QUEUE}: claimed ${r.claimed}`);
+});
+// Daily content plans: fresh AI drafts per client and posting day, submitted for approval (never published here).
+await boss.createQueue(CONTENT_PLAN_SWEEP_QUEUE);
+await boss.schedule(CONTENT_PLAN_SWEEP_QUEUE, CONTENT_PLAN_SWEEP_CRON, {}, { tz: "UTC" });
+await boss.work(CONTENT_PLAN_SWEEP_QUEUE, async () => {
+  const r = await recordJobRun(db, "content_plans", () => sweepContentPlans(db));
+  if (r && Object.keys(r.counts).length > 0) console.log(`[worker] ${CONTENT_PLAN_SWEEP_QUEUE}: ${JSON.stringify(r)}`);
 });
 // Scheduled photo uploads: the same minute-level sweep, for location_write_ops.
 await boss.createQueue(LOCATION_OP_SWEEP_QUEUE);

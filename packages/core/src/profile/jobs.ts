@@ -28,6 +28,8 @@ export const PROFILE_REASONS = {
   inactive: "location_inactive",
   unlinked: "location_not_linked_to_google",
   noConnection: "connection_removed",
+  /** Google's location metadata says canModifyServiceList is false: the service list is never written. */
+  serviceListLocked: "service_list_not_modifiable",
   unexpected: "unexpected_error",
 } as const;
 
@@ -178,9 +180,16 @@ export async function processProfileApply(
     // 2. live values and the conflict check, per part
     const needFields = diff.updateMask.length > 0;
     const needAttrs = diff.attributeMask.length > 0;
+    const touchesServices = diff.updateMask.includes("serviceItems");
     const liveLoc = needFields
-      ? await client.getLocation(loc.googleLocationId, { readMask: PROFILE_LIMITS.readMask })
+      ? await client.getLocation(loc.googleLocationId, {
+          // metadata (output only) is read only to check canModifyServiceList; snapshotFromGoogle ignores it.
+          readMask: touchesServices ? `${PROFILE_LIMITS.readMask},metadata` : PROFILE_LIMITS.readMask,
+        })
       : null;
+    if (touchesServices && liveLoc?.metadata?.canModifyServiceList === false) {
+      return settle({ status: "failed", error: PROFILE_REASONS.serviceListLocked });
+    }
     const liveAttrs = needAttrs
       ? await client.getAttributes(`${loc.googleLocationId}/attributes`)
       : null;

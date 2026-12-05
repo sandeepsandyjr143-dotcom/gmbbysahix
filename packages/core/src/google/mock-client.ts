@@ -926,6 +926,13 @@ export class MockGoogleClient implements GoogleClient {
     );
   }
 
+  /** Test-only: merge `metadata` into a location (e.g. { canModifyServiceList: false }). */
+  setLocationMetadata(locationName: string, metadata: NonNullable<GoogleLocation["metadata"]>) {
+    const loc = this.locations.find((l) => l.name === locationName);
+    if (!loc) throw new CoreError("NOT_FOUND", `Unknown location ${locationName}`);
+    loc.metadata = { ...loc.metadata, ...metadata };
+  }
+
   /** Test-only: add a verification attempt to a location's history. */
   addVerification(locationName: string, v: Omit<GoogleVerification, "name">) {
     const list = this.verifications.get(locationName) ?? [];

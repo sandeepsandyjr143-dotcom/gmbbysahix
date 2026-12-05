@@ -95,7 +95,8 @@ export function settingsFromRow(row: Row): WorkspaceReplySettings {
 /**
  * A workspace without a settings row gets the defaults. The caller has already authorized the workspace.
  * Legal batch B (Q38): for a HIPAA covered entity auto-approve and auto-publish read as off whatever is
- * stored, so no reply path can approve automatically.
+ * stored, so no reply path can approve automatically. The same holds for any client on the healthcare profile
+ * (clinics, therapy and child-development centres, ...): sensitive businesses always need a person.
  */
 export async function getWorkspaceReplySettings(
   tx: Tx,
@@ -107,6 +108,7 @@ export async function getWorkspaceReplySettings(
     .where(eq(workspaceReplySettings.workspaceId, workspaceId));
   const settings = row ? settingsFromRow(row) : { ...DEFAULT_WORKSPACE_REPLY_SETTINGS };
   if (settings.autoApproveMinStars === null && !settings.autoPublish) return settings;
+  if (settings.profile === "healthcare") return { ...settings, autoApproveMinStars: null, autoPublish: false };
   const [w] = await tx.select({ hipaa: workspaces.hipaaCoveredEntity }).from(workspaces).where(eq(workspaces.id, workspaceId));
   return autoApproveAllowed({ hipaaCoveredEntity: w?.hipaa ?? false })
     ? settings

@@ -31,6 +31,9 @@ export type IncludedTable = {
  */
 export const INCLUDED_TABLES: readonly IncludedTable[] = [
   ...PRIVATE_INCLUDED_TABLES,
+  // Runs point at posts, locations and the plan, so they go before all three.
+  { table: "content_plan_runs", scope: { kind: "workspace" } },
+  { table: "content_plans", scope: { kind: "workspace" } },
   { table: "webhook_deliveries", scope: { kind: "workspace" }, omit: ["payload"] },
   { table: "webhook_subscriptions", scope: { kind: "workspace" }, omit: ["secret_enc"] },
   { table: "review_request_recipients", scope: { kind: "workspace" }, omit: ["link_token"] },

@@ -159,12 +159,14 @@ export const aiDraftBusinessDescription = defineAction({
 export const aiDraftServiceDescription = defineAction({
   name: "ai.draftServiceDescription",
   description:
-    "Draft the description of one service for a location with AI. At most 1000 characters (a longer answer is retried once, then cut at a sentence end), plain text, no links, in the client's brand voice and the writing style. serviceName is required; categoryName and currentDescription are optional context. status 'ok' returns the draft; status 'blocked' returns blockedRuleIds and NO text. The draft is only returned: nothing is saved, so it still goes through profile.preview, profile.propose and approval. Metered and capped like ai.draftText; the text sent to the model is never logged. Needs profile:edit and review:draft (owner, admin, manager).",
+    "Draft the description of one service for a location with AI. At most 1000 characters (300 with serviceKind structured, Google's limit; 250 with serviceKind free_form, Google's recommendation) (a longer answer is retried once, then cut at a sentence end), plain text, no links, in the client's brand voice and the writing style. serviceName is required; categoryName and currentDescription are optional context. status 'ok' returns the draft; status 'blocked' returns blockedRuleIds and NO text. The draft is only returned: nothing is saved, so it still goes through profile.preview, profile.propose and approval. Metered and capped like ai.draftText; the text sent to the model is never logged. Needs profile:edit and review:draft (owner, admin, manager).",
   input: z.object({
     locationId: z.uuid(),
     serviceName: z.string().trim().min(1).max(500),
     categoryName: z.string().trim().max(200).optional(),
     currentDescription: z.string().trim().max(PROFILE_LIMITS.serviceDescriptionMaxChars.limit * 2).optional(),
+    /** Fits the draft to Google's limit for that kind: structured 300 (hard), free-form 250 (recommended). Absent: 1000. */
+    serviceKind: z.enum(["structured", "free_form"]).optional(),
   }),
   output: descriptionOut.pick({
     status: true,
@@ -198,7 +200,12 @@ export const aiDraftServiceDescription = defineAction({
     ];
     const r = await draftDescription(ctx, loc, {
       purpose: "service_description",
-      maxChars: PROFILE_LIMITS.serviceDescriptionMaxChars.limit,
+      maxChars:
+        input.serviceKind === "structured"
+          ? PROFILE_LIMITS.structuredServiceDescriptionMaxChars.limit
+          : input.serviceKind === "free_form"
+            ? PROFILE_LIMITS.freeFormServiceRecommended.descriptionChars
+            : PROFILE_LIMITS.serviceDescriptionMaxChars.limit,
       facts,
       keywords: [],
       sourceChars: facts.join("\n").length,

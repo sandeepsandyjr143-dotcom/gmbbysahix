@@ -330,3 +330,49 @@ export const aiDraftPostVariants = defineAction({
     return { results, counts, stoppedOverCap: count("refused") > 0 };
   },
 });
+
+// --- daily content plans (content-plans/run.ts) ----------------------------------------------------
+
+/** Rules the daily plan adds on top of POST_TASK: facts only, nothing invented. */
+const PLAN_FACTS_RULE =
+  "Use only facts from the source. Do not invent prices, discounts, offers, facilities, qualifications, certifications, awards, achievements, guarantees, results or medical claims.";
+
+/**
+ * One fresh post for one location and one posting day of a content plan. Same prompt, metering, guardrails
+ * and audit as ai.draftPost; the plan adds its topic, tone, the facts-only rule and what to avoid repeating.
+ */
+export function draftPlanPost(
+  ctx: { tx: Tx; actor: Actor; audit: ActionContext["audit"] },
+  p: {
+    workspaceId: string;
+    locationId: string;
+    topic: string | null;
+    tone: string | null;
+    language: string | null;
+    /** Openings of recent posts: do not start the same way. */
+    avoidOpenings: string[];
+    /** Recent topics or summaries to steer away from. */
+    avoidThemes: string[];
+    dateLabel: string;
+  },
+): Promise<DraftResult> {
+  const idea = [
+    p.topic ? `Theme for this post: ${p.topic}.` : "Pick one service or theme that recent posts did not cover.",
+    p.tone ? `Tone: ${p.tone}.` : null,
+    `This post is for ${p.dateLabel}.`,
+    PLAN_FACTS_RULE,
+    p.avoidThemes.length ? `Recent posts already covered: ${p.avoidThemes.slice(0, 8).map((t) => `"${t.slice(0, 80)}"`).join(", ")}. Say something new.` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return draftPostText(ctx, {
+    workspaceId: p.workspaceId,
+    locationId: p.locationId,
+    mode: "post",
+    idea,
+    ...(p.language ? { language: p.language } : {}),
+    avoid: p.avoidOpenings.slice(-6),
+  });
+}
+
+export { opening as postOpening };

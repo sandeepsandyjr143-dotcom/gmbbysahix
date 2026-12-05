@@ -45,6 +45,8 @@ const hi: Messages = {
       "open alerts": "खुले अलर्ट",
     },
     items: {
+      "Content plan": "कंटेंट प्लान",
+      Services: "सेवाएँ",
       "Needs attention": "ध्यान चाहिए",
       Approvals: "मंज़ूरियाँ",
       Reviews: "समीक्षाएँ",

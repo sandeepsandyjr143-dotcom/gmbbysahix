@@ -7,6 +7,8 @@ const FAILURE_LABELS: Record<string, string> = {
   location_not_linked_to_google: "This location is not linked to Google",
   connection_removed: "Reconnect Google in Settings",
   conflict: "Changed on Google since the preview; nothing was written",
+  service_list_not_modifiable:
+    "Google does not allow this location's service list to be changed (canModifyServiceList is false); nothing was written",
   warnings_require_acknowledgement: "The warnings were not acknowledged before sending",
   unexpected_error: "Something went wrong while sending",
   google_rate_limited: "Google is limiting requests; the send gave up",

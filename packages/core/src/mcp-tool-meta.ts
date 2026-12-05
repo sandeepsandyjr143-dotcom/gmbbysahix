@@ -89,7 +89,7 @@ export const DESTRUCTIVE_ACTIONS: ReadonlySet<string> = new Set([
 /** Additive or reversible inside OpenGMB: drafts, notes, settings, templates, groups, tracking, rejects that send work back. */
 export const NON_DESTRUCTIVE_ACTIONS: ReadonlySet<string> = new Set([
   ...PRIVATE_NON_DESTRUCTIVE_ACTIONS,
-  "workspaces.create", "workspaces.rename", "workspaces.setPostLanguage", "workspaces.setSenderIdentity", "workspaces.setHipaa",
+  "workspaces.create", "members.create", "contentPlans.save", "contentPlans.generateNow", "workspaces.rename", "workspaces.setPostLanguage", "workspaces.setSenderIdentity", "workspaces.setHipaa",
   "workspaces.setTimeSettings", "apiTokens.create", "connectedApps.update", 
   "googleConnections.connectSample", "notifications.markRead", "locationGroups.create", "locationGroups.rename",
   "locationGroups.setMembers", "reviews.sync", "reviews.assign", "reviewNotes.add", "reviewLinks.save", "reviewRequests.create",
@@ -131,6 +131,7 @@ export const DIRECTORY_EXCLUDED: Readonly<Record<string, string>> = {
   "apiTokens.create": REFUSED_TO_TOKENS,
   "connectedApps.update": REFUSED_TO_TOKENS,
   "members.resetTwoFactor": REFUSED_TO_TOKENS,
+  "members.create": REFUSED_TO_TOKENS,
   "postImages.delete": REFUSED_TO_TOKENS,
   "aiSwitch.update": REFUSED_TO_TOKENS + " (assertHumanBillingCaller)",
   "googleNotifications.status": ADMIN_ONLY,

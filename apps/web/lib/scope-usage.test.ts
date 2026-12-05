@@ -56,6 +56,9 @@ const MANIFEST: Record<string, { mode: Mode; files?: string[] }> = {
   "agents/page.tsx": { mode: "org-wide" },
   "audit/page.tsx": { mode: "org-wide" },
   "geogrid/page.tsx": { mode: "org-wide" },
+  // Its own client filter and multi-client location picker (one change set per client), not the scope switcher.
+  "services/page.tsx": { mode: "org-wide" },
+  "content-plan/page.tsx": { mode: "picker" },
   "seo/keywords/page.tsx": { mode: "works" },
   "account/page.tsx": { mode: "org-wide" },
   "workspaces/page.tsx": { mode: "org-wide" },

@@ -44,8 +44,8 @@ describe("settingsNavFor", () => {
     expect(hrefs).toContain("/account"); // name, password and two-factor live here
   });
 
-  it("filters by each role's permissions (5 roles)", () => {
-    expect(Object.keys(ROLE_PERMISSIONS)).toHaveLength(5);
+  it("filters by each role's permissions (6 roles)", () => {
+    expect(Object.keys(ROLE_PERMISSIONS)).toHaveLength(6);
     const all = settingsNavFor(() => true).map((i) => i.href);
     expect(hrefsFor("owner")).toEqual(all);
     expect(hrefsFor("admin")).toEqual(all);
@@ -62,12 +62,14 @@ describe("settingsNavFor", () => {
     ];
     expect(hrefsFor("client_approver")).toEqual(client);
     expect(hrefsFor("client_viewer")).toEqual(client);
+    // An editor sees the Google connection read-only, but no Team, Privacy, Audit log or Webhooks.
+    expect(hrefsFor("editor")).toEqual(["/settings/google", ...client]);
   });
 
   it("shows Webhooks to owners and admins only", () => {
     expect(hrefsFor("owner")).toContain("/settings/webhooks");
     expect(hrefsFor("admin")).toContain("/settings/webhooks");
-    for (const r of ["manager", "client_approver", "client_viewer"] as const) {
+    for (const r of ["manager", "editor", "client_approver", "client_viewer"] as const) {
       expect(hrefsFor(r)).not.toContain("/settings/webhooks");
     }
   });

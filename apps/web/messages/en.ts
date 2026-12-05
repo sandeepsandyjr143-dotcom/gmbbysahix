@@ -43,6 +43,8 @@ const en = {
       "open alerts": "open alerts",
     },
     items: {
+      "Content plan": "Content plan",
+      Services: "Services",
       "Needs attention": "Needs attention",
       Approvals: "Approvals",
       Reviews: "Reviews",

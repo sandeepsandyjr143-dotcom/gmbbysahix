@@ -77,7 +77,7 @@ async function requireWorkspace(tx: Tx, actor: Actor, workspaceId: string): Prom
 export const workspaceSettingsGet = defineAction({
   name: "workspaceSettings.get",
   description:
-    "Get a workspace's reply settings: profile (general, healthcare, legal), guardrail packs, whether positive (4-5 star) reviews are skipped, generic-templates-only, staff names (used by the H2.staff guardrail) and approval rules (autoApproveMinStars 4, 5 or null; autoPublish; autoApproveEnabledBy and autoApproveEnabledAt say who turned the rule on and when, null while off) and h2Severity (block or warn: whether the HIPAA H2.* rules block or only warn) and draftOnArrival (whether a new review found by the sync automatically gets an AI reply draft) and autoApproveLocked (true for a HIPAA covered entity, set with workspaces.setHipaa: auto-approve and auto-publish read as off and cannot be turned on). A workspace that was never configured returns the defaults. 1-3 star replies are always manual and never auto-published.",
+    "Get a workspace's reply settings: profile (general, healthcare, legal), guardrail packs, whether positive (4-5 star) reviews are skipped, generic-templates-only, staff names (used by the H2.staff guardrail) and approval rules (autoApproveMinStars 4, 5 or null; autoPublish; autoApproveEnabledBy and autoApproveEnabledAt say who turned the rule on and when, null while off) and h2Severity (block or warn: whether the HIPAA H2.* rules block or only warn) and draftOnArrival (whether a new review found by the sync automatically gets an AI reply draft) and autoApproveLocked (true for a HIPAA covered entity, set with workspaces.setHipaa, and for every client on the healthcare profile: auto-approve and auto-publish read as off and cannot be turned on). A workspace that was never configured returns the defaults. 1-3 star replies are always manual and never auto-published.",
   input: z.object({ workspaceId: z.uuid() }),
   output: settingsOut,
   permission: "review:read",
@@ -85,7 +85,8 @@ export const workspaceSettingsGet = defineAction({
   async handler({ tx, actor }, input) {
     authorize(actor, "review:read", { workspaceId: input.workspaceId });
     const ws = await requireWorkspace(tx, actor, input.workspaceId);
-    return toOut(input.workspaceId, await getWorkspaceReplySettings(tx, input.workspaceId), !ws.autoApproveAllowed, await loadAutoMeta(tx, input.workspaceId));
+    const settings = await getWorkspaceReplySettings(tx, input.workspaceId);
+    return toOut(input.workspaceId, settings, !ws.autoApproveAllowed || settings.profile === "healthcare", await loadAutoMeta(tx, input.workspaceId));
   },
 });
 
@@ -130,6 +131,15 @@ export const workspaceSettingsUpdate = defineAction({
     if (input.autoPublish !== undefined) next.autoPublish = input.autoPublish;
     if (input.h2Severity !== undefined) next.h2Severity = input.h2Severity;
     if (input.draftOnArrival !== undefined) next.draftOnArrival = input.draftOnArrival;
+    // Sensitive businesses (healthcare profile) always need a person: auto-approve cannot be turned on, and
+    // switching a client to healthcare turns an existing rule off.
+    if (next.profile === "healthcare") {
+      if (input.autoApproveMinStars != null || input.autoPublish === true) {
+        throw new CoreError("INVALID_INPUT", "Auto-approve is locked off for healthcare and other sensitive clients. Every reply needs a person to approve it.");
+      }
+      next.autoApproveMinStars = null;
+      next.autoPublish = false;
+    }
     // Q15: automatic approval is an explicit, per-workspace, logged choice. Turning it on records who
     // and when; turning it off clears them. An already-on rule keeps its original record.
     const autoWasOn = before.autoApproveMinStars !== null;
@@ -172,6 +182,6 @@ export const workspaceSettingsUpdate = defineAction({
       before,
       after: next,
     });
-    return toOut(input.workspaceId, next, !ws.autoApproveAllowed, await loadAutoMeta(tx, input.workspaceId));
+    return toOut(input.workspaceId, next, !ws.autoApproveAllowed || next.profile === "healthcare", await loadAutoMeta(tx, input.workspaceId));
   },
 });

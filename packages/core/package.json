@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./time": "./src/time/index.ts",
+    "./service-rows": "./src/profile/service-rows.ts",
     "./limits": "./src/limits/index.ts",
     "./topics": "./src/config/review-topics.ts",
     "./review-request-gating": "./src/guardrails/review-request/gating.ts",

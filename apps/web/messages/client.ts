@@ -45,6 +45,8 @@ export const MESSAGE_SETS = {
   posts: app("approvals", "posts", "reviews"),
   reports: app("reports"),
   reviews: app("agents", "reviews", "reviewTopics", "reviewsTools"),
+  services: app("services"),
+  contentPlan: app("contentPlan"),
   seoKeywords: app("seoKeywords"), // SeoStaffMessages adds the staff-only seoKeywordsCost on top of this set
   settings: app("settings"),
   settingsStatus: app("settingsStatus"),

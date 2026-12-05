@@ -42,6 +42,7 @@ import { checkProfile } from "../profile/guardrails";
 import { getCategories, listAttributes, metadataLocale, searchCategories } from "../profile/metadata";
 import { PROFILE_APPLY_QUEUE } from "../profile/jobs";
 import { recordChangeSet } from "../profile/propose";
+import { applyServiceOps, serviceOpsInput, ServiceOpsError, type ServiceOps, type ServiceOpsReport } from "../profile/services";
 import { changeSetCapabilities, transitionChangeSet, type ChangeSetRow } from "../profile/state";
 
 const violationOut = z.object({
@@ -345,21 +346,51 @@ function desiredFrom(
   fields: z.input<typeof profileFieldsInput>,
   add: z.input<typeof serviceItemInput>[] | undefined,
   addCats?: { name: string }[],
+  ops?: ServiceOps,
 ) {
   if (add && fields.serviceItems !== undefined) {
     throw new CoreError("INVALID_INPUT", "Use either serviceItems or addServiceItems, not both");
+  }
+  if (ops && fields.serviceItems !== undefined) {
+    throw new CoreError("INVALID_INPUT", "Use either serviceItems or serviceOps, not both");
   }
   if (addCats && fields.categories !== undefined) {
     throw new CoreError("INVALID_INPUT", "Use either categories or addCategories, not both");
   }
   return desiredValues({
     ...fields,
-    ...(add ? { serviceItems: add } : {}),
+    // serviceOps alone: an empty list stands in so the change set names Services; each location's
+    // target replaces it with that location's own edited list (withServiceOps).
+    ...(add ? { serviceItems: add } : ops ? { serviceItems: [] } : {}),
     ...(addCats ? { categories: { primaryCategory: addCats[0]!, additionalCategories: addCats.slice(1) } } : {}),
   });
 }
 
 type ServiceAddOut = z.infer<typeof serviceAddOut>;
+
+const SERVICE_OPS_DOC =
+  " `serviceOps` { update: [{ key, description }], remove: [key] } edits or removes EXISTING services of each location, named by key (from services.list: `free|<category>|<lower-cased name>` or `structured|<serviceTypeId>`). The location's latest full list is read and every service not named is kept exactly as it is (Google replaces the whole serviceItems list on update). It can be combined with addServiceItems (ops first, then additions), not with fields.serviceItems. A key the location does not have is reported in `serviceOps.missing` and nothing is done for it. A location whose Google metadata says canModifyServiceList false gets error `service_list_not_modifiable` and is never written.";
+const serviceOpsOut = z.object({ updated: z.array(z.string()), removed: z.array(z.string()), missing: z.array(z.string()) });
+
+/** `desired` with this location's own service list after `ops` (when given), and the edited list as the base for additions. */
+function withServiceOps(
+  desired: ProfileValues,
+  snapshot: ProfileValues,
+  ops: ServiceOps | undefined,
+): { values: ProfileValues; snapshot: ProfileValues; report: ServiceOpsReport | null } {
+  if (!ops) return { values: desired, snapshot, report: null };
+  try {
+    const { items, report } = applyServiceOps(snapshot.fields.serviceItems, ops);
+    const edited = { ...snapshot, fields: { ...snapshot.fields, serviceItems: items } };
+    return { values: { ...desired, fields: { ...desired.fields, serviceItems: items } }, snapshot: edited, report };
+  } catch (e) {
+    if (e instanceof ServiceOpsError) throw new CoreError("INVALID_INPUT", e.message);
+    throw e;
+  }
+}
+
+/** Google's metadata says this location cannot change its service list (Metadata.canModifyServiceList). */
+export const SERVICE_LIST_LOCKED = "service_list_not_modifiable";
 
 /** The snapshot with the categories the location will have after this edit (added or replaced), for planning services. */
 function afterCategories(snapshot: ProfileValues, desired: ProfileValues, addCats: { name: string }[] | undefined): ProfileValues {
@@ -410,29 +441,35 @@ const previewLocationOut = z.object({
   guardrail: guardrailOut.nullable(),
   /** Only with addServiceItems and skipUnofferedServices. */
   serviceAdd: serviceAddOut.nullable(),
+  /** Only with serviceOps. */
+  serviceOps: serviceOpsOut.nullable().default(null),
+  /** From Google's location metadata when the edit touches services; null when not read or not reported. */
+  canModifyServiceList: z.boolean().nullable().default(null),
 });
 
 export const profilePreview = defineAction({
   name: "profile.preview",
   description:
-    "Dry run of a profile edit across one or more locations of one workspace. Reads each location's current profile live from Google (outside any transaction), diffs it against `fields`, and returns per location { changes, updateMask, attributeMask, guardrail, noChange, current }. Only fields that differ are in the updateMask. `fields` sets whole values: title, description (max 750 characters, no links), categories { primaryCategory { name }, additionalCategories [{ name }] } (Google category ids such as categories/gcid:dentist), regularHours { periods [{ openDay MONDAY..SUNDAY, openTime {hours, minutes}, closeDay, closeTime }] } (24 hours open is 00:00 to 24:00), specialHours { specialHourPeriods [{ startDate {year,month,day}, endDate, openTime, closeTime, closed }] }, serviceItems, serviceArea, websiteUri, openingDate {year,month,day}, phoneNumbers { primaryPhone, additionalPhones }, storeCode (null clears) and storefrontAddress { regionCode, postalCode, administrativeArea, locality, addressLines (max 5) } (the whole address; changing it adds the warning PR.address-reverification, because Google may send the location back to verification), and attributes { 'attributes/has_wifi': { values: [true] } | null (null deletes) }. null clears websiteUri, regularHours, specialHours, serviceArea, openingDate. Guardrails (pack profile + U7) run on the values to be written. Writes nothing. To propose, pass the same `fields` (and `addServiceItems`) and each location's `current` as snapshots to profile.propose." + ADD_SERVICES_DOC + ADD_CATEGORIES_DOC,
+    "Dry run of a profile edit across one or more locations of one workspace. Reads each location's current profile live from Google (outside any transaction), diffs it against `fields`, and returns per location { changes, updateMask, attributeMask, guardrail, noChange, current }. Only fields that differ are in the updateMask. `fields` sets whole values: title, description (max 750 characters, no links), categories { primaryCategory { name }, additionalCategories [{ name }] } (Google category ids such as categories/gcid:dentist), regularHours { periods [{ openDay MONDAY..SUNDAY, openTime {hours, minutes}, closeDay, closeTime }] } (24 hours open is 00:00 to 24:00), specialHours { specialHourPeriods [{ startDate {year,month,day}, endDate, openTime, closeTime, closed }] }, serviceItems, serviceArea, websiteUri, openingDate {year,month,day}, phoneNumbers { primaryPhone, additionalPhones }, storeCode (null clears) and storefrontAddress { regionCode, postalCode, administrativeArea, locality, addressLines (max 5) } (the whole address; changing it adds the warning PR.address-reverification, because Google may send the location back to verification), and attributes { 'attributes/has_wifi': { values: [true] } | null (null deletes) }. null clears websiteUri, regularHours, specialHours, serviceArea, openingDate. Guardrails (pack profile + U7) run on the values to be written. Writes nothing. To propose, pass the same `fields` (and `addServiceItems`) and each location's `current` as snapshots to profile.propose." + ADD_SERVICES_DOC + ADD_CATEGORIES_DOC + SERVICE_OPS_DOC,
   input: z.object({
     locationIds: locationIdsInput,
     fields: profileFieldsInput,
     addServiceItems: addServiceItemsInput,
     addCategories: addCategoriesInput,
     skipUnofferedServices: skipUnoffered,
+    serviceOps: serviceOpsInput.optional(),
   }),
   output: z.object({ locations: z.array(previewLocationOut) }),
   permission: "profile:edit",
   kind: "read",
   outsideTransaction: true,
   async handler({ db, actor }, input) {
-    const desired = desiredFrom(input.fields, input.addServiceItems, input.addCategories);
+    const desired = desiredFrom(input.fields, input.addServiceItems, input.addCategories, input.serviceOps);
     assertSomething(desired);
     if (input.skipUnofferedServices && !input.addServiceItems) {
       throw new CoreError("INVALID_INPUT", "skipUnofferedServices needs addServiceItems");
     }
+    const touchesServices = desired.fields.serviceItems !== undefined;
     const locs = await visibleLocations(db, actor, input.locationIds, "profile:edit");
     requireEditable(locs);
     const out: z.input<typeof previewLocationOut>[] = [];
@@ -448,16 +485,25 @@ export const profilePreview = defineAction({
         noChange: false,
         guardrail: null as GuardrailResult | null,
         serviceAdd: null as ServiceAddOut | null,
+        serviceOps: null as ServiceOpsReport | null,
+        canModifyServiceList: null as boolean | null,
       };
       try {
         const client = await clientForLocation(db, actor, loc);
         const check = Boolean(input.skipUnofferedServices && input.addServiceItems);
-        const { snapshot, location } = await fetchProfile(
+        const { snapshot: fetched, location } = await fetchProfile(
           client,
           loc.googleLocationId!,
-          check ? PROFILE_GET_READ_MASK : undefined,
+          check || touchesServices ? `${PROFILE_GET_READ_MASK},metadata` : undefined,
         );
-        let target = desired;
+        const canModify = touchesServices ? (location.metadata?.canModifyServiceList ?? null) : null;
+        if (canModify === false) {
+          out.push({ ...base, current: fetched, canModifyServiceList: false, error: SERVICE_LIST_LOCKED });
+          continue;
+        }
+        const opsApplied = withServiceOps(desired, fetched, input.serviceOps);
+        const snapshot = opsApplied.snapshot;
+        let target = opsApplied.values;
         let serviceAdd: ServiceAddOut | null = null;
         // Services are planned against the categories the location will have after the additions.
         const after = afterCategories(snapshot, desired, input.addCategories);
@@ -472,10 +518,12 @@ export const profilePreview = defineAction({
           if (check) serviceAdd = plan;
           target = withMergedServices(target, snapshot, add, plan.send);
         }
-        const diff = computeDiff(snapshot, target);
+        const diff = computeDiff(fetched, target);
         out.push({
           ...base,
-          current: snapshot,
+          current: fetched,
+          serviceOps: opsApplied.report,
+          canModifyServiceList: canModify,
           changes: diff.changes,
           updateMask: diff.updateMask,
           attributeMask: diff.attributeMask,
@@ -506,7 +554,7 @@ function assertSomething(d: ProfileValues) {
 export const profilePropose = defineAction({
   name: "profile.propose",
   description:
-    "Record a profile change set: ONE edit (`fields`) for 1-100 locations of one workspace, with the preview snapshot each diff is based on. Pass `snapshots` = the `current` of each location from profile.preview. Per location the diff and minimal updateMask are recomputed here; locations where nothing changes become no_change targets (at least one location must change). Guardrails run on every changing location: any block-severity violation sets status blocked (returned, not an error; propose again with corrected fields); otherwise the change set is pending_approval (warnings do not block). Nothing is sent to Google. The snapshot is the baseline for the conflict check: if Google's value of a changed field differs from it when applying, that location fails with error `conflict` and nothing is written there. Needs profile:edit; approval needs review:approve." + ADD_SERVICES_DOC + ADD_CATEGORIES_DOC,
+    "Record a profile change set: ONE edit (`fields`) for 1-100 locations of one workspace, with the preview snapshot each diff is based on. Pass `snapshots` = the `current` of each location from profile.preview. Per location the diff and minimal updateMask are recomputed here; locations where nothing changes become no_change targets (at least one location must change). Guardrails run on every changing location: any block-severity violation sets status blocked (returned, not an error; propose again with corrected fields); otherwise the change set is pending_approval (warnings do not block). Nothing is sent to Google. The snapshot is the baseline for the conflict check: if Google's value of a changed field differs from it when applying, that location fails with error `conflict` and nothing is written there. Needs profile:edit; approval needs review:approve." + ADD_SERVICES_DOC + ADD_CATEGORIES_DOC + SERVICE_OPS_DOC,
   input: z.object({
     workspaceId: z.uuid(),
     locationIds: locationIdsInput,
@@ -514,6 +562,7 @@ export const profilePropose = defineAction({
     addServiceItems: addServiceItemsInput,
     addCategories: addCategoriesInput,
     skipUnofferedServices: skipUnoffered,
+    serviceOps: serviceOpsInput.optional(),
     /** The preview's `serviceAdd.send` per location. It can only remove structured items from the additions, never add. */
     serviceAddSend: z.array(z.object({ locationId: z.uuid(), indexes: z.array(z.number().int()) })).max(100).optional(),
     snapshots: z
@@ -532,6 +581,7 @@ export const profilePropose = defineAction({
       addServiceItems: input.addServiceItems,
       addCategories: input.addCategories,
       skipUnofferedServices: input.skipUnofferedServices,
+      serviceOps: input.serviceOps,
     })) as { locations: { changes: unknown[]; guardrail: GuardrailResult | null }[] };
     const all = out.locations.flatMap((l) => (l.guardrail ? [l.guardrail] : []));
     return guardrailPreview(
@@ -555,10 +605,11 @@ export const profilePropose = defineAction({
     if (requireEditable(locs) !== input.workspaceId) {
       throw new CoreError("INVALID_INPUT", "Unknown or inactive location for this workspace");
     }
-    const desired = desiredFrom(input.fields, input.addServiceItems, input.addCategories);
+    const desired = desiredFrom(input.fields, input.addServiceItems, input.addCategories, input.serviceOps);
     assertSomething(desired);
     const add = input.addServiceItems;
     const addCats = input.addCategories;
+    const ops = input.serviceOps;
     if (input.skipUnofferedServices && !add) {
       throw new CoreError("INVALID_INPUT", "skipUnofferedServices needs addServiceItems");
     }
@@ -572,9 +623,11 @@ export const profilePropose = defineAction({
       locs,
       desired,
       desiredFor:
-        add || addCats
-          ? (snapshot, loc) => {
-              const withCats = addCats ? withMergedCategories(desired, snapshot, addCats) : desired;
+        add || addCats || ops
+          ? (baseSnapshot, loc) => {
+              // serviceOps first (edits/removals on the baseline list), then additions merge into the result.
+              const { values: withOps, snapshot } = withServiceOps(desired, baseSnapshot, ops);
+              const withCats = addCats ? withMergedCategories(withOps, snapshot, addCats) : withOps;
               if (!add) return withCats;
               const after = afterCategories(snapshot, desired, addCats);
               return withMergedServices(

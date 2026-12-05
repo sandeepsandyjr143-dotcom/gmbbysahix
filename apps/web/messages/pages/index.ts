@@ -5,6 +5,7 @@ import aiVoice from "./aiVoice";
 import approvals from "./approvals";
 import assistant from "./assistant";
 import audit from "./audit";
+import contentPlan from "./contentPlan";
 import authFlows from "./authFlows";
 import geogrid from "./geogrid";
 import geogridCost from "./geogridCost";
@@ -21,6 +22,7 @@ import reviews from "./reviews";
 import reviewTopics from "./reviewTopics";
 import reviewsTools from "./reviewsTools";
 import scope from "./scope";
+import services from "./services";
 import seoKeywords from "./seoKeywords";
 import seoKeywordsCost from "./seoKeywordsCost";
 import settings from "./settings";
@@ -39,6 +41,7 @@ export const PAGES = {
   approvals,
   assistant,
   audit,
+  contentPlan,
   authFlows,
   geogrid,
   geogridCost,
@@ -55,6 +58,7 @@ export const PAGES = {
   reviewTopics,
   reviewsTools,
   scope,
+  services,
   seoKeywords,
   seoKeywordsCost,
   settings,

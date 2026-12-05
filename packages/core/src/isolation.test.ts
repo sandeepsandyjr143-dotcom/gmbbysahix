@@ -323,6 +323,8 @@ function poolValue(action: string, field: string, p: Pool): unknown {
       return p.orgId;
     case "workspaceId":
       return p.workspaceId;
+    case "workspaceIds":
+      return [p.workspaceId];
     case "locationId":
       return p.locationId;
     case "locationIds":
@@ -394,6 +396,7 @@ const NON_TENANT_ID_FIELDS: Record<string, string> = {
 /** Actions with no tenant id in their input: scoped only by who is calling. Each needs a reason. */
 const NO_TENANT_INPUT: Record<string, string> = {
   "workspaces.list": "lists the caller's own workspaces",
+  "agency.overview": "aggregates the caller's own workspaces (org + scope from the actor)",
   "workspaces.create": "creates in the caller's own org",
   "onboarding.get": "the caller's own org first-run flags",
   "seo.cities.search": "reads the platform DataForSEO geotarget list; no tenant data",

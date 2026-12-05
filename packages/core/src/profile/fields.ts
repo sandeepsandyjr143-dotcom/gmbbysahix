@@ -9,6 +9,9 @@ import {
 import { PROFILE_LIMITS } from "../config/profile-limits";
 import { canonicalJson } from "../audit";
 import { CoreError } from "../errors";
+import { serviceKey } from "./service-rows";
+
+export { serviceKey };
 
 /** Our cap on a location's services. Google documents no limit; this is a conservative guard. */
 export const SERVICE_ITEMS_MAX = 300;
@@ -95,7 +98,7 @@ export const serviceItemInput = z.object({
     structuredServiceItem: z
       .object({
         serviceTypeId: z.string().max(200),
-        description: z.string().max(PROFILE_LIMITS.serviceDescriptionMaxChars.limit).optional(),
+        description: z.string().max(PROFILE_LIMITS.structuredServiceDescriptionMaxChars.limit).optional(),
       })
       .optional(),
     freeFormServiceItem: z
@@ -326,14 +329,6 @@ function normServiceItems(v: unknown): unknown {
   // Google removes duplicates and does not promise an order.
   const unique = [...new Map(items.map((i) => [canonicalJson(i), i])).values()];
   return sortedBy(unique);
-}
-
-/** Identity of a service for "already there": its name and category (or its structured type). */
-function serviceKey(i: Record<string, unknown>): string {
-  const f = i.freeFormServiceItem as { category: string; label: { displayName: string } } | undefined;
-  if (f) return `free|${f.category}|${f.label.displayName.trim().toLowerCase()}`;
-  const s = i.structuredServiceItem as { serviceTypeId: string } | undefined;
-  return `structured|${s?.serviceTypeId ?? ""}`;
 }
 
 /**

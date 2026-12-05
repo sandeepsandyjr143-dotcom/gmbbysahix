@@ -17,6 +17,7 @@ const SHARED_SETTINGS: SettingsDef[] = [
   { href: "/workspaces", label: "Clients", icon: "folder", permission: "workspace:read" },
   { href: "/settings/workspace", label: "Reply settings", icon: "reply", permission: "review:read" },
   { href: "/settings/templates", label: "Reply templates", icon: "template", permission: "review:read" },
+  { href: "/settings/team", label: "Team", icon: "users", permission: "member:invite" },
   { href: "/settings/branding", label: "Branding", icon: "palette", permission: "workspace:read" },
   { href: "/settings/tokens", label: "API tokens", icon: "key", permission: "api_token:manage_own" },
   { href: "/settings/notifications", label: "Notifications", icon: "bell", permission: "notification:own" },

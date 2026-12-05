@@ -312,6 +312,8 @@ export const membershipRole = pgEnum("membership_role", [
   "manager",
   "client_approver",
   "client_viewer",
+  /** Organization-wide content editor: drafts and submits posts, replies and profile/service changes; cannot approve or publish. */
+  "editor",
 ]);
 export const auditSurface = pgEnum("audit_surface", ["ui", "mcp", "worker", "cli"]);
 
@@ -2970,5 +2972,93 @@ export const webhookDeliveries = pgTable(
       .on(t.subscriptionId, t.eventType, t.entityId)
       .where(sql`${t.test} = false`),
     index("webhook_deliveries_subscription_created_idx").on(t.subscriptionId, t.createdAt.desc()),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Daily content plans: per client, the AI writes a FRESH post for each posting day and submits it for
+// approval. Nothing is published without a person (posts always need approval); the plan only drafts.
+// ---------------------------------------------------------------------------
+
+/** IANA zone a new plan starts in (the agency's own zone); each plan can be changed. */
+export const CONTENT_PLAN_DEFAULT_TIME_ZONE = "Asia/Kolkata";
+
+export const contentPlans = pgTable(
+  "content_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: orgId(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    /** false = paused: no new drafts are written. */
+    enabled: boolean("enabled").notNull().default(false),
+    /** Posting days, 0 = Sunday .. 6 = Saturday (all seven = daily). */
+    daysOfWeek: smallint("days_of_week").array().notNull().default(sql`'{0,1,2,3,4,5,6}'::smallint[]`),
+    /** Local wall-clock send time, HH:MM (24 h), in time_zone. */
+    publishTime: text("publish_time").notNull().default("10:00"),
+    timeZone: text("time_zone").notNull().default(CONTENT_PLAN_DEFAULT_TIME_ZONE),
+    /** BCP 47 post language; null = the client's default post language. */
+    language: text("language"),
+    /** Themes the plan rotates through (e.g. "a service spotlight", "a care tip"); empty = the AI picks from services. */
+    topics: text("topics").array().notNull().default(sql`'{}'::text[]`),
+    /** Extra tone guidance on top of the client's brand voice, e.g. "warm and reassuring". */
+    tone: text("tone"),
+    /** Google CTA type added to each draft (LEARN_MORE, BOOK, CALL ...); null = none. CALL needs no URL; the others use cta_url. */
+    ctaType: text("cta_type"),
+    ctaUrl: text("cta_url"),
+    /** Days of past posts checked for repeated topics and wording. */
+    historyDays: integer("history_days").notNull().default(30),
+    /** How many days ahead drafts are written, so approvers have time before the send time. */
+    leadDays: integer("lead_days").notNull().default(1),
+    /** Locations to post to; empty = every active location of the client. */
+    locationIds: uuid("location_ids").array().notNull().default(sql`'{}'::uuid[]`),
+    /** The person the drafts are written as; must still hold review:draft for this client at each run. */
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("content_plans_workspace_unique").on(t.workspaceId),
+    check("content_plans_publish_time_format", sql`${t.publishTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`),
+    check("content_plans_history_days_range", sql`${t.historyDays} BETWEEN 1 AND 365`),
+    check("content_plans_lead_days_range", sql`${t.leadDays} BETWEEN 0 AND 7`),
+  ],
+);
+
+/**
+ * One row per (plan, location, local date): the claim that makes generation idempotent (a second sweep or a
+ * retry finds the row and writes nothing) and the history the duplicate check and reports read.
+ */
+export const contentPlanRuns = pgTable(
+  "content_plan_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: orgId(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => contentPlans.id, { onDelete: "cascade" }),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id),
+    locationId: uuid("location_id")
+      .notNull()
+      .references(() => locations.id, { onDelete: "cascade" }),
+    /** The local posting date in the plan's zone, YYYY-MM-DD. */
+    runDate: date("run_date", { mode: "string" }).notNull(),
+    /** pending | drafted | blocked | duplicate | skipped_* | failed (see core content-plans/run.ts). */
+    outcome: text("outcome").notNull().default("pending"),
+    topic: text("topic"),
+    postId: uuid("post_id").references(() => posts.id, { onDelete: "set null" }),
+    /** A short reason code or message; never post text. */
+    reason: text("reason"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("content_plan_runs_plan_location_date_unique").on(t.planId, t.locationId, t.runDate),
+    index("content_plan_runs_workspace_date_idx").on(t.workspaceId, t.runDate),
   ],
 );

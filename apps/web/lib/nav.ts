@@ -51,7 +51,9 @@ const NAV: { label: string | null; items: Def[] }[] = [
       { href: "/approvals", label: "Approvals", icon: "check", permission: "review:approve", badgeLabel: "waiting", urgent: true },
       { href: "/reviews", label: "Reviews", icon: "star", badgeLabel: "need a reply" },
       { href: "/posts", label: "Posts", icon: "edit" },
+      { href: "/content-plan", label: "Content plan", icon: "activity", permission: "review:read" },
       { href: "/locations", label: "Locations", icon: "pin", badgeLabel: "open alerts" },
+      { href: "/services", label: "Services", icon: "template", permission: "location:read" },
     ],
   },
   {

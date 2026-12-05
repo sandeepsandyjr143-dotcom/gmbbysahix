@@ -37,15 +37,32 @@ export const PROFILE_LIMITS = {
     verifiedOn: "2026-10-13",
   },
   /**
-   * ServiceItem description length (structured and free-form). 1000 is the figure `fields.ts` already
-   * enforced; Google's ServiceItem page was not re-fetched when this was moved here.
-   * Source: https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations#ServiceItem
+   * Free-form service description: our own hard cap. Google documents no hard limit for
+   * FreeFormServiceItem.label.description, only the recommendation below (freeFormServiceRecommended).
    */
   serviceDescriptionMaxChars: {
     limit: 1000,
     sourceUrl:
-      "https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations#ServiceItem",
-    verifiedOn: "2026-10-19",
+      "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations#Location.ServiceItem",
+    verifiedOn: "2026-11-15",
+  },
+  /** StructuredServiceItem.description: "Optional. Description of structured service item. The character limit is 300." */
+  structuredServiceDescriptionMaxChars: {
+    limit: 300,
+    sourceUrl:
+      "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations#StructuredServiceItem",
+    verifiedOn: "2026-11-15",
+  },
+  /**
+   * FreeFormServiceItem.label: "We recommend that item names be 140 characters or less, and descriptions
+   * 250 characters or less." A recommendation, not a limit: shown as a warning, never refused.
+   */
+  freeFormServiceRecommended: {
+    nameChars: 140,
+    descriptionChars: 250,
+    sourceUrl:
+      "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations#FreeFormServiceItem",
+    verifiedOn: "2026-11-15",
   },
   /** E.164: at most 15 digits. Lower bound is ours (shortest real national numbers are about 7). */
   phoneDigits: { min: 7, max: 15 },

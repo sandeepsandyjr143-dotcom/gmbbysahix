@@ -4,6 +4,7 @@ const ROLE_LABEL: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   manager: "Manager",
+  editor: "Editor",
   client_approver: "Client approver",
   client_viewer: "Client viewer",
 };
